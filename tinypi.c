@@ -1,6 +1,6 @@
 /*
  * Tiny PI computation with near linear running time
- * 
+ *
  * Copyright (c) 2017-2024 Fabrice Bellard
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -27,13 +27,7 @@
 #include <string.h>
 #include <assert.h>
 
-#if INTPTR_MAX >= INT64_MAX
-/* Use 64 bit integers. __int128 must be supported by the compiler. */
-#define LIMB_BITS 64
-#else
-/* Use 32 bit integers. */
 #define LIMB_BITS 32
-#endif
 
 /* use faster small modulo reduction */
 #define USE_MUL_MOD_FAST
@@ -42,22 +36,6 @@
 //#define inline __attribute__((always_inline))
 #define __maybe_unused __attribute__((unused))
 #define countof(x) (sizeof(x) / sizeof(x[0]))
-
-#if LIMB_BITS == 64
-
-typedef unsigned __int128 uint128_t;
-typedef int64_t slimb_t;
-typedef uint64_t limb_t;
-typedef uint128_t dlimb_t;
-#define BASE_EXP 19
-#define BASE UINT64_C(10000000000000000000)
-#define FMT_LIMB1 "%" PRIu64 
-#define FMT_LIMB "%019" PRIu64 
-#define FMT_EXP "%" PRId64 
-
-#define NTT_MUL_THRESHOLD 75 /* in limbs of the smallest factor */
-
-#else
 
 typedef int32_t slimb_t;
 typedef uint32_t limb_t;
@@ -69,8 +47,6 @@ typedef uint64_t dlimb_t;
 #define FMT_EXP "%d"
 
 #define NTT_MUL_THRESHOLD 75 /* in limbs of the smallest factor */
-
-#endif
 
 #define BITS_PER_DIGIT 3.32192809488736234786
 
@@ -112,11 +88,7 @@ static inline int clz(limb_t a)
     if (a == 0) {
         return LIMB_BITS;
     } else {
-#if LIMB_BITS == 64
-        return __builtin_clzll(a);
-#else
         return __builtin_clz(a);
-#endif
     }
 }
 
@@ -164,7 +136,6 @@ static void bd_set_si(bd_t *r, int64_t a1)
             r->sign = 1;
             a = -a1;
         }
-#if LIMB_BITS == 32
         if (a >= (uint64_t)BASE * BASE) {
             bd_resize(r, 3);
             r->exp = 3;
@@ -178,7 +149,6 @@ static void bd_set_si(bd_t *r, int64_t a1)
             r->tab[0] = a % BASE;
             r->tab[1] = a / BASE;
         } else
-#endif
         {
             bd_resize(r, 1);
             r->exp = 1;
@@ -233,7 +203,7 @@ static void bd_print(FILE *f, const bd_t *a, slimb_t max_digits)
     slimb_t i, e_start;
     int l;
     char buf[20];
-    
+
     if (a->sign)
         fputc('-', f);
     if (a->len == 0) {
@@ -288,7 +258,7 @@ static int bd_cmpu(const bd_t *a, const bd_t *b)
 {
     slimb_t res, i;
     limb_t len, v1, v2;
-    
+
     res = a->exp - b->exp;
     if (res != 0)
         return res;
@@ -350,30 +320,6 @@ static void __bd_add(bd_t *r, const bd_t *a, const bd_t *b, limb_t prec)
     }
 }
 
-#if LIMB_BITS == 64
-/* WARNING: hardcoded for b = 1e19. It is assumed that:
-   0 <= a1 < 2^63 */
-#define divdq_base(q, r, a)                    \
-do {\
-    uint64_t __a0, __a1, __t0, __b = BASE;                 \
-    uint128_t __a;                              \
-    __a = a;                                      \
-    __t0 = __a >> 63;\
-    q = ((uint128_t)__t0 * UINT64_C(17014118346046923173)) >> 64;       \
-    __a = __a - (uint128_t)q * __b - (uint128_t)__b * 2;                    \
-    __a1 = __a >> 64;\
-    __t0 = (int64_t)__a1 >> 1; \
-    q += 2 + __t0;\
-    __a += __b & __t0;\
-    __a0 = __a;\
-    __a1 = __a >> 64;\
-    q += __a1;                  \
-    __a0 += __b & __a1;           \
-    r = __a0;\
-} while(0)
-
-#else
-
 /* WARNING: hardcoded for b = 1e9. It is assumed that:
    0 <= a1 < 2^29 */
 #define divdq_base(q, r, a)\
@@ -390,14 +336,13 @@ do {\
         r -= __b;\
 } while(0)
 
-#endif
 
 static limb_t mp_add_mul1_dec(limb_t *tabr, const limb_t *taba, limb_t n,
                               limb_t b)
 {
     limb_t i, l, q, r;
     dlimb_t t;
-    
+
     l = 0;
     for(i = 0; i < n; i++) {
         t = (dlimb_t)taba[i] * (dlimb_t)b + l + tabr[i];
@@ -411,7 +356,7 @@ static limb_t mp_add_mul1_dec(limb_t *tabr, const limb_t *taba, limb_t n,
 static void __bd_mul(bd_t *r, const bd_t *a, const bd_t *b, limb_t prec)
 {
     limb_t i;
-    
+
     if (a->len < b->len) {
         const bd_t *tmp = a;
         a = b;
@@ -426,7 +371,7 @@ static void __bd_mul(bd_t *r, const bd_t *a, const bd_t *b, limb_t prec)
         } else {
             bd_resize(r, a->len + b->len);
             memset(r->tab, 0, sizeof(limb_t) * a->len);
-            
+
             for(i = 0; i < b->len; i++) {
                 r->tab[i + a->len] = mp_add_mul1_dec(r->tab + i, a->tab, a->len,
                                                      b->tab[i]);
@@ -441,30 +386,6 @@ static void __bd_mul(bd_t *r, const bd_t *a, const bd_t *b, limb_t prec)
 /* NTT multiplication */
 
 typedef limb_t NTTLimb;
-
-#if LIMB_BITS == 64
-
-/* we must have: modulo >= 1 << MUL_MOD_FAST_L */
-#define MUL_MOD_FAST_L 62
-
-#define NB_MODS 3
-#define NTT_PROOT_2EXP 53
-#define NTT_MAX_LOG2 188
-
-static const limb_t ntt_mods[NB_MODS] = { 0x60a0000000000001, 0x68e0000000000001, 0x7720000000000001,
-};
-
-static const limb_t ntt_proot[2][NB_MODS] = {
-    { 0x224a66bc6972d98a, 0x54243eb0e750fb29, 0x5d83c3f108c563c3, },
-    { 0x06016593410095a3, 0x1ae79ade6c456e39, 0x2ba4ed5e61d70844, },
-};
-
-static const limb_t ntt_mods_cr[NB_MODS * (NB_MODS - 1) / 2] = {
- 0x6749364d9364d944, 0x0747a4fa4fa4fa55,
- 0x4a311f7047dc1200,
-};
-
-#else
 
 /* we must have: modulo >= 1 << MUL_MOD_FAST_L */
 #define MUL_MOD_FAST_L 29
@@ -486,7 +407,6 @@ static const limb_t ntt_mods_cr[NB_MODS * (NB_MODS - 1) / 2] = {
  0x0000000027c12f6e,
 };
 
-#endif /* LIMB_BITS == 32 */
 
 /* used for mul_mod_fast() */
 static limb_t ntt_mods_div[NB_MODS];
@@ -528,9 +448,9 @@ static inline limb_t mul_mod(limb_t a, limb_t b, limb_t m)
 static inline limb_t mod_fast(dlimb_t r, limb_t m, limb_t m_inv)
 {
     limb_t a1, q, t0, r1, r0;
-    
+
     a1 = r >> MUL_MOD_FAST_L;
-    
+
     q = ((dlimb_t)a1 * m_inv) >> LIMB_BITS;
     r = r - (dlimb_t)q * m - m * 2;
     r1 = r >> LIMB_BITS;
@@ -542,9 +462,9 @@ static inline limb_t mod_fast(dlimb_t r, limb_t m, limb_t m_inv)
     return r0;
 }
 
-/* faster version using precomputed modulo inverse. 
+/* faster version using precomputed modulo inverse.
  precondition: 0 <= a * b < 2^(LIMB_BITS+MUL_MOD_FAST_L) */
-static inline limb_t mul_mod_fast(limb_t a, limb_t b, 
+static inline limb_t mul_mod_fast(limb_t a, limb_t b,
                                   limb_t m, limb_t m_inv)
 {
     dlimb_t r;
@@ -562,7 +482,7 @@ static inline limb_t init_mul_mod_fast(limb_t m)
 
 #else
 
-static inline limb_t mod_fast(dlimb_t r, 
+static inline limb_t mod_fast(dlimb_t r,
                                 limb_t m, limb_t m_inv)
 {
     return r % m;
@@ -582,7 +502,7 @@ static void ntt_fft(NTTLimb *out_buf, NTTLimb *in_buf, int fft_len_log2,
 {
     limb_t nb_blocks, fft_per_block, p, k, n, stride_in, i, j;
     NTTLimb *tab_in, *tab_out, *tmp, a0, a1, b0, b1, c, c_mul;
-    
+
     n = (limb_t)1 << fft_len_log2;
     c_mul = p_root;
     nb_blocks = n;
@@ -594,7 +514,7 @@ static void ntt_fft(NTTLimb *out_buf, NTTLimb *in_buf, int fft_len_log2,
         nb_blocks >>= 1;
         /* the last pass can use the same input & output buffer */
         if (nb_blocks == 1)
-            tab_out = out_buf; 
+            tab_out = out_buf;
         p = 0;
         k = 0;
         c = 1;
@@ -625,7 +545,7 @@ static void ntt_vec_mul(NTTLimb *tab1, NTTLimb *tab2, int fft_len_log2,
 {
     limb_t i, c_inv, c_inv2, a, n;
     int j;
-    
+
     /* compute 1/fft_len modulo m */
     /* could precompute but not really worth the effort */
     c_inv2 = (m + 1) / 2; /* 1/2 */
@@ -646,7 +566,7 @@ static void ntt_conv(NTTLimb *buf1, NTTLimb *buf2, NTTLimb *buf3,
                      int k, limb_t m_idx)
 {
     limb_t m, m_inv;
-    
+
     m = ntt_mods[m_idx];
     m_inv = ntt_mods_div[m_idx];
 
@@ -677,7 +597,7 @@ static no_inline void ntt_to_limb(limb_t *tabr, slimb_t r_len,
     slimb_t i;
     int j, k, l;
 
-    for(j = 0; j < NB_MODS; j++) 
+    for(j = 0; j < NB_MODS; j++)
         carry[j] = 0; /* the last element is always zero */
     fft_len = (limb_t)1 << fft_len_log2;
     for(i = 0;i < r_len; i++) {
@@ -693,12 +613,12 @@ static no_inline void ntt_to_limb(limb_t *tabr, slimb_t r_len,
                 m = ntt_mods[k];
                 /* Note: there is no overflow in the sub_mod() because
                    the modulos are sorted by increasing order */
-                y[k] = mul_mod_fast(sub_mod(y[k], y[j], m), 
+                y[k] = mul_mod_fast(sub_mod(y[k], y[j], m),
                                     ntt_mods_cr[l], m, ntt_mods_div[k]);
                 l++;
             }
         }
-        
+
         /* back to normal representation */
         u[0] = y[NB_MODS - 1];
         l = 1;
@@ -714,7 +634,7 @@ static no_inline void ntt_to_limb(limb_t *tabr, slimb_t r_len,
             u[l] = r;
             l++;
         }
-        
+
 #if 0
         printf("%" PRId64 ": ", i);
         for(j = NB_MODS - 1; j >= 0; j--) {
@@ -722,7 +642,7 @@ static no_inline void ntt_to_limb(limb_t *tabr, slimb_t r_len,
         }
         printf("\n");
 #endif
-        
+
         /* add the carry */
         c = 0;
         for(j = 0; j < NB_MODS; j++) {
@@ -745,7 +665,7 @@ static void bd_static_init(void)
 {
     int inverse, i, j;
     limb_t c;
-    
+
 #ifdef USE_MUL_MOD_FAST
     for(i = 0; i < NB_MODS; i++)
         ntt_mods_div[i] = init_mul_mod_fast(ntt_mods[i]);
@@ -772,7 +692,7 @@ static void ntt_mul(bd_t *r, const limb_t *taba, limb_t a_len,
     dpl = BASE_EXP;
     fft_len_log2 = ceil_log2((len * BASE_EXP + dpl - 1) / dpl);
     assert(fft_len_log2 <= NTT_PROOT_2EXP);
-    
+
     fft_len = (limb_t)1 << fft_len_log2;
     //    printf("len=%" PRId64 " fft_len_log2=%d\n", (int64_t)len, fft_len_log2);
 
@@ -791,7 +711,7 @@ static void ntt_mul(bd_t *r, const limb_t *taba, limb_t a_len,
     ntt_to_limb(r->tab, len, buf1, fft_len_log2);
     free(buf1);
 #if 0
-    { 
+    {
         int i;
         printf("tabr:\n");
         for(i = 0; i < len; i++) {
@@ -961,7 +881,7 @@ static void chud_bs(bd_t *P, bd_t *Q, bd_t *G, int64_t a, int64_t b, int need_g,
     int64_t c;
 
     if (a == (b - 1)) {
-        
+
         bd_init(&T0);
         bd_init(&T1);
         bd_set_si(G, 2 * b - 1);
@@ -990,7 +910,7 @@ static void chud_bs(bd_t *P, bd_t *Q, bd_t *G, int64_t a, int64_t b, int need_g,
         c = (a + b) / 2;
         chud_bs(P, Q, G, a, c, 1, prec);
         chud_bs(&P2, &Q2, &G2, c, b, need_g, prec);
-        
+
         /* Q = Q1 * Q2 */
         /* G = G1 * G2 */
         /* P = P1 * Q2 + P2 * G1 */
@@ -1008,7 +928,7 @@ static void chud_bs(bd_t *P, bd_t *Q, bd_t *G, int64_t a, int64_t b, int need_g,
         bd_delete(&G2);
 #if 0
         printf("%d: digits: P=%" PRId64 " Q=%" PRId64 " G=%" PRId64 "\n",
-               s->level, 
+               s->level,
                P->len * BASE_EXP, Q->len * BASE_EXP, G->len * BASE_EXP);
 #endif
     }
@@ -1027,15 +947,15 @@ static void pi_chud(bd_t *Q, int64_t prec)
 
     //    printf("chud_bs\n");
     chud_bs(P, Q, G, 0, n, 0, prec1);
-    
+
     bd_mul_si(G, Q, CHUD_A, prec1);
     bd_add(P, G, P, prec1);
-    
+
     //    printf("div\n");
     bd_recip(G, P, prec1 + 1);
     bd_set_si(P, CHUD_C / 64); /* save some memory by initializing P here */
     bd_mul(Q, Q, G, prec1);
- 
+
     //    printf("rsqrt\n");
     bd_rsqrt(G, P, prec1);
     bd_mul_si(G, G, (uint64_t)CHUD_C * CHUD_C / (8 * 12), prec1);
@@ -1093,11 +1013,11 @@ int main(int argc, char **argv)
 
     n_digits = (int64_t)strtod(argv[1], NULL);
     output_filename = argv[2];
-    
+
     n_digits = (max(n_digits, 100) / 50) * 50;
     /* one more limb is needed for the integer part */
     prec = (n_digits + 2 * BASE_EXP - 1) / BASE_EXP;
-    
+
     bd_static_init();
 
     bd_init(&PI);
@@ -1115,7 +1035,7 @@ int main(int argc, char **argv)
     } else {
         dump_digits(&PI, n_digits);
     }
-    
+
     bd_delete(&PI);
 
     return 0;
