@@ -366,17 +366,7 @@ static void __bd_mul(bd_t *r, const bd_t *a, const bd_t *b, limb_t prec)
     if (b->len == 0) {
         bd_set_si(r, 0);
     } else {
-        if (b->len >= NTT_MUL_THRESHOLD) {
             ntt_mul(r, a->tab, a->len, b->tab, b->len);
-        } else {
-            bd_resize(r, a->len + b->len);
-            memset(r->tab, 0, sizeof(limb_t) * a->len);
-
-            for(i = 0; i < b->len; i++) {
-                r->tab[i + a->len] = mp_add_mul1_dec(r->tab + i, a->tab, a->len,
-                                                     b->tab[i]);
-            }
-        }
         r->sign = a->sign ^ b->sign;
         r->exp = a->exp + b->exp;
         bd_renorm(r, prec);
@@ -688,22 +678,56 @@ static void ntt_mul(bd_t *r, const limb_t *taba, limb_t a_len,
     slimb_t len, fft_len;
     NTTLimb *buf1, *buf2, *buf3;
 
+	printf("ntt_mul: taba\n");
+	for (limb_t i = 0; i < a_len; i++) {
+		printf("%u ", taba[i]);
+	}
+	printf("\n");
+
+	printf("ntt_mul: tabb\n");
+	for (limb_t i = 0; i < b_len; i++) {
+		printf("%u ", tabb[i]);
+	}
+	printf("\n");
+
     len = a_len + b_len;
     dpl = BASE_EXP;
     fft_len_log2 = ceil_log2((len * BASE_EXP + dpl - 1) / dpl);
     assert(fft_len_log2 <= NTT_PROOT_2EXP);
 
     fft_len = (limb_t)1 << fft_len_log2;
-    //    printf("len=%" PRId64 " fft_len_log2=%d\n", (int64_t)len, fft_len_log2);
+       // printf("len=%" PRId64 " fft_len_log2=%d\n", (int64_t)len, fft_len_log2);
 
     buf1 = ntt_malloc(sizeof(NTTLimb) * fft_len * NB_MODS);
     buf2 = ntt_malloc(sizeof(NTTLimb) * fft_len);
     buf3 = ntt_malloc(sizeof(NTTLimb) * fft_len);
+
+
+
     for(j = 0; j < NB_MODS; j++) {
         limb_to_ntt(buf1 + fft_len * j, fft_len, taba, a_len, j);
+
+	printf("ntt_mul: buf1\n");
+	for (limb_t i = 0; i < fft_len*j; i++) {
+		printf("%u ", buf1[i]);
+	}
+	printf("\n");
+
         limb_to_ntt(buf2, fft_len, tabb, b_len, j);
+
+/*
+	printf("ntt_mul: buf2\n");
+	for (limb_t i = 0; i < fft_len; i++) {
+		printf("%u ", buf2[i]);
+	}
+	printf("\n");
+*/
+
+
         ntt_conv(buf1 + fft_len * j, buf2, buf3,
                  fft_len_log2, j);
+
+
     }
     free(buf2);
     free(buf3);
